@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+apps/api/.env
+apps/web/.env
+*.local
+.DS_Store
