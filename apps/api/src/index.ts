@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { cors } from 'hono/cors';
 import { serve } from '@hono/node-server';
-import OpenAI from 'openai';
+import { OpenAI } from 'openai';
 
 // --- Cargar variables de entorno desde apps/api/.env ---
 import dotenv from 'dotenv';
