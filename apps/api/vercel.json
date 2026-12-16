@@ -1,4 +1,4 @@
 {
-  "installCommand": "cd ../.. && pnpm install --include=dev",
-  "buildCommand": "cd ../.. && pnpm --filter api build"
+  "installCommand": "pnpm install --include=dev",
+  "buildCommand": "pnpm --filter api build"
 }
