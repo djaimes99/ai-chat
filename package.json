@@ -1,5 +1,5 @@
 {
-  "name": "ai-chat-portfolio",
+  "name": "ai-chat",
   "private": true,
   "scripts": {
     "dev": "pnpm --parallel -r run dev",
@@ -8,6 +8,6 @@
     "dev:api": "pnpm --filter api dev"
   },
   "devDependencies": {
-    "typescript": "^5.8.0"
+    "typescript": "5.9.3"
   }
 }
