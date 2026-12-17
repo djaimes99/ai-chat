@@ -340,6 +340,7 @@ function App() {
         )
     );
   }, [conversations, searchQuery]);
+  console.log('API_URL:', API_URL);
 
   return (
     <div className="h-screen flex flex-col bg-linear-to-b from-[#f0f4ff] via-white to-[#e8f0fe]">
