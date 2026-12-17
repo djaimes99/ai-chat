@@ -20,6 +20,39 @@ const ai = new OpenAI({
   baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
 });
 
+// Health check básico: confirma que el backend responde
+app.get('/health', (c) => {
+  return c.json({ status: 'ok', timestamp: Date.now() });
+});
+
+// Health check con verificación de Gemini
+app.get('/api/health', async (c) => {
+  const hasKey = !!process.env.GEMINI_API_KEY;
+  if (!hasKey) {
+    return c.json({ status: 'error', message: 'GEMINI_API_KEY no configurada' }, 500);
+  }
+  try {
+    const res = await ai.chat.completions.create({
+      model: 'gemini-3.5-flash-lite',
+      messages: [{ role: 'user', content: 'ping' }],
+      max_tokens: 5,
+    });
+    return c.json({
+      status: 'ok',
+      gemini: 'connected',
+      reply: res.choices[0]?.message?.content ?? '',
+      timestamp: Date.now(),
+    });
+  } catch (error) {
+    console.error('Health check error:', error);
+    return c.json({
+      status: 'error',
+      gemini: 'disconnected',
+      message: error instanceof Error ? error.message : 'Unknown error',
+    }, 500);
+  }
+});
+
 app.post('/api/chat', async (c) => {
   const { messages } = await c.req.json<{ messages: any[] }>();
 

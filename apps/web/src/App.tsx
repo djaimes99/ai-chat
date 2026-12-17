@@ -58,6 +58,9 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
 
+  // --- Estado de salud del backend ---
+  const [health, setHealth] = useState<'checking' | 'ok' | 'error'>('checking');
+
   // --- UI de búsqueda ---
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,6 +68,8 @@ function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const API_URL = import.meta.env.VITE_API_URL || '';
 
   // Conversación activa
   const activeConversation = useMemo(
@@ -104,6 +109,16 @@ function App() {
     ta.style.height = 'auto';
     ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
   }, [input]);
+
+  // --- Health check al cargar ---
+  useEffect(() => {
+    fetch(`${API_URL}/api/health`)
+      .then((res) => res.json())
+      .then((data: { status?: string; gemini?: string }) => {
+        setHealth(data.status === 'ok' && data.gemini === 'connected' ? 'ok' : 'error');
+      })
+      .catch(() => setHealth('error'));
+  }, [API_URL]);
 
   // --- Helpers de archivos ---
   const readAsDataURL = (file: File): Promise<string> =>
@@ -256,7 +271,7 @@ function App() {
       .messages.filter((m) => !(m.role === 'assistant' && m.content === ''));
 
     try {
-      const response = await fetch('/api/chat', {
+      const response = await fetch(`${API_URL}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: messagesToSend }),
@@ -328,9 +343,31 @@ function App() {
 
   return (
     <div className="h-screen flex flex-col bg-linear-to-b from-[#f0f4ff] via-white to-[#e8f0fe]">
-      {/* Header con botones de búsqueda y nuevo chat */}
+      {/* Header con botones de búsqueda, nuevo chat e indicador de estado */}
       <header className="flex items-center justify-between px-6 py-3 text-gray-700">
-        <span className="font-medium text-lg">Gemini (V- Dev 3.0)</span>
+        <div className="flex items-center gap-3">
+          <span className="font-medium text-lg">Gemini (V- Dev 3.0)</span>
+          <span
+            className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full ${
+              health === 'ok'
+                ? 'bg-green-100 text-green-700'
+                : health === 'checking'
+                ? 'bg-yellow-100 text-yellow-700'
+                : 'bg-red-100 text-red-700'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                health === 'ok'
+                  ? 'bg-green-500'
+                  : health === 'checking'
+                  ? 'bg-yellow-500 animate-pulse'
+                  : 'bg-red-500'
+              }`}
+            />
+            {health === 'ok' ? 'Conectado' : health === 'checking' ? 'Verificando...' : 'Sin conexión'}
+          </span>
+        </div>
 
         <div className="flex items-center gap-2">
           <button
