@@ -1,14 +1,12 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { cors } from 'hono/cors';
-import { serve } from '@hono/node-server';
 import { OpenAI } from 'openai';
-
-// --- Cargar variables de entorno desde apps/api/.env ---
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+// --- Cargar variables de entorno desde apps/api/.env ---
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 // -------------------------------------------------------
@@ -26,7 +24,6 @@ app.post('/api/chat', async (c) => {
   const { messages } = await c.req.json<{ messages: any[] }>();
 
   return streamSSE(c, async (stream) => {
-    // Si el usuario cierra la pestaña o pulsa Detener
     stream.onAbort(() => console.log('Stream abortado'));
 
     try {
@@ -56,7 +53,5 @@ app.post('/api/chat', async (c) => {
   });
 });
 
-// Arrancar el servidor en el puerto 3000
-serve({ fetch: app.fetch, port: 3000 }, (info) => {
-  console.log(`API corriendo en http://localhost:${info.port}`);
-});
+// Exportar la app para Vercel (serverless)
+export default app;
