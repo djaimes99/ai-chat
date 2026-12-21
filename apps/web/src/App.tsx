@@ -26,14 +26,28 @@ type Conversation = {
   updatedAt: number;
 };
 
+// ✅ [LOCAL] Personalidades del bot
+type Personality = 'default' | 'dev' | 'teacher' | 'creative' | 'concise';
+
+const PERSONALITY_OPTIONS: { value: Personality; label: string; emoji: string }[] = [
+  { value: 'default', label: 'Asistente', emoji: '🤖' },
+  { value: 'dev', label: 'Dev', emoji: '👨‍💻' },
+  { value: 'teacher', label: 'Profesor', emoji: '🎓' },
+  { value: 'creative', label: 'Creativo', emoji: '🎨' },
+  { value: 'concise', label: 'Conciso', emoji: '⚡' },
+];
+
+// ✅ [LOCAL] Se añadió .pdf y .docx a la lista de extensiones de texto
 const TEXT_EXTENSIONS = [
   '.txt', '.md', '.csv', '.json', '.xml', '.html', '.css', '.js', '.jsx',
   '.ts', '.tsx', '.py', '.java', '.c', '.cpp', '.h', '.go', '.rs', '.php',
-  '.rb', '.sh', '.yaml', '.yml', '.toml', '.ini', '.log', '.sql'
+  '.rb', '.sh', '.yaml', '.yml', '.toml', '.ini', '.log', '.sql', '.pdf', '.docx'
 ];
 
 const STORAGE_KEY = 'chat-conversations';
 const ACTIVE_KEY = 'chat-active-id';
+// ✅ [LOCAL] Clave para persistir la personalidad
+const PERSONALITY_KEY = 'chat-personality';
 
 function App() {
   // --- Estado de conversaciones ---
@@ -58,7 +72,17 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
 
-  // --- Estado de salud del backend ---
+  // ✅ [LOCAL] Estado de personalidad con persistencia
+  const [personality, setPersonality] = useState<Personality>(() => {
+    try {
+      const saved = localStorage.getItem(PERSONALITY_KEY) as Personality | null;
+      return saved && PERSONALITY_OPTIONS.some((p) => p.value === saved) ? saved : 'default';
+    } catch {
+      return 'default';
+    }
+  });
+
+  // ✅ [VERCEL] Estado de salud del backend
   const [health, setHealth] = useState<'checking' | 'ok' | 'error'>('checking');
 
   // --- UI de búsqueda ---
@@ -69,6 +93,7 @@ function App() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  // ✅ [VERCEL] URL base de la API configurable por entorno
   const API_URL = import.meta.env.VITE_API_URL || '';
 
   // Conversación activa
@@ -97,6 +122,15 @@ function App() {
     }
   }, [activeId]);
 
+  // ✅ [LOCAL] Persistir personalidad
+  useEffect(() => {
+    try {
+      localStorage.setItem(PERSONALITY_KEY, personality);
+    } catch {
+      // ignorar
+    }
+  }, [personality]);
+
   // Auto-scroll
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -110,7 +144,7 @@ function App() {
     ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
   }, [input]);
 
-  // --- Health check al cargar ---
+  // ✅ [VERCEL] Health check al cargar
   useEffect(() => {
     fetch(`${API_URL}/api/health`)
       .then((res) => res.json())
@@ -141,6 +175,17 @@ function App() {
         setAttachments((prev) => [
           ...prev,
           { name: file.name, mimeType: file.type, kind: 'image', dataUrl },
+        ]);
+        continue;
+      }
+
+      // ✅ [LOCAL] CAMBIO PDF: se lee como Data URL (Base64) y se guarda como kind 'image'
+      // Gemini procesa PDFs nativamente vía image_url, reutilizando la rama de imágenes.
+      if (ext === '.pdf') {
+        const dataUrl = await readAsDataURL(file);
+        setAttachments((prev) => [
+          ...prev,
+          { name: file.name, mimeType: 'application/pdf', kind: 'image', dataUrl },
         ]);
         continue;
       }
@@ -215,6 +260,7 @@ function App() {
       if (input.trim()) parts.push({ type: 'text', text: input });
 
       for (const a of attachments) {
+        // ✅ [LOCAL] Esta rama ya envía imágenes y PDFs (ambos kind 'image' + dataUrl)
         if (a.kind === 'image' && a.dataUrl) {
           parts.push({ type: 'image_url', image_url: { url: a.dataUrl } });
         } else if (a.kind === 'text' && a.text !== undefined) {
@@ -271,10 +317,11 @@ function App() {
       .messages.filter((m) => !(m.role === 'assistant' && m.content === ''));
 
     try {
+      // ✅ [VERCEL] Usa API_URL; ✅ [LOCAL] envía personality
       const response = await fetch(`${API_URL}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: messagesToSend }),
+        body: JSON.stringify({ messages: messagesToSend, personality }),
       });
 
       const reader = response.body?.getReader();
@@ -340,14 +387,20 @@ function App() {
         )
     );
   }, [conversations, searchQuery]);
+
+  // ✅ [LOCAL] Etiqueta legible de la personalidad activa
+  const personalityLabel =
+    PERSONALITY_OPTIONS.find((p) => p.value === personality)?.label ?? 'Asistente';
+
   console.log('API_URL:', API_URL);
 
   return (
     <div className="h-screen flex flex-col bg-linear-to-b from-[#f0f4ff] via-white to-[#e8f0fe]">
-      {/* Header con botones de búsqueda, nuevo chat e indicador de estado */}
+      {/* ✅ [VERCEL] Header con indicador de estado + ✅ [LOCAL] selector de personalidad */}
       <header className="flex items-center justify-between px-6 py-3 text-gray-700">
         <div className="flex items-center gap-3">
           <span className="font-medium text-lg">Gemini (V- Dev 3.0)</span>
+          {/* ✅ [VERCEL] Indicador de salud */}
           <span
             className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full ${
               health === 'ok'
@@ -371,6 +424,21 @@ function App() {
         </div>
 
         <div className="flex items-center gap-2">
+          {/* ✅ [LOCAL] Selector de personalidad */}
+          <select
+            value={personality}
+            onChange={(e) => setPersonality(e.target.value as Personality)}
+            className="px-3 py-1.5 text-sm rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 outline-none cursor-pointer"
+            title="Personalidad del bot"
+            aria-label="Personalidad del bot"
+          >
+            {PERSONALITY_OPTIONS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.emoji} {p.label}
+              </option>
+            ))}
+          </select>
+
           <button
             onClick={createNewConversation}
             className="px-3 py-1.5 text-sm rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50"
@@ -392,7 +460,7 @@ function App() {
         </div>
       </header>
 
-      {/* Modal de búsqueda de conversaciones */}
+      {/* Modal de búsqueda de conversaciones (igual en ambos) */}
       {showSearch && (
         <div
           className="fixed inset-0 z-50 bg-black/30 flex items-start justify-center pt-20 px-4"
@@ -460,7 +528,7 @@ function App() {
         </div>
       )}
 
-      {/* Área de mensajes */}
+      {/* Área de mensajes (igual en ambos) */}
       <main className="flex-1 overflow-y-auto px-4">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center">
@@ -567,13 +635,14 @@ function App() {
               onChange={handleFileChange}
             />
 
+            {/* ✅ [LOCAL] Placeholder dinámico según personalidad */}
             <textarea
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={1}
-              placeholder="Pregunta a Gemini V- Dev 3.0"
+              placeholder={`Pregunta a Gemini (${personalityLabel})`}
               disabled={isLoading}
               className="flex-1 resize-none bg-transparent outline-none px-2 py-2 max-h-50 overflow-y-auto text-gray-800"
             />
@@ -597,6 +666,10 @@ function App() {
 
           <p className="text-center text-xs text-gray-400 mt-2">
             Gemini puede cometer errores. Verifica la información importante.
+          </p>
+          {/* ✅ [VERCEL] Firma del autor */}
+          <p className="text-center text-xs text-gray-400 mt-2">
+            ChatBot hecho por DJ, Ing. Software.
           </p>
         </div>
       </footer>

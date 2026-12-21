@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { cors } from 'hono/cors';
+import { serve } from '@hono/node-server';
 import { OpenAI } from 'openai';
 import dotenv from 'dotenv';
 import path from 'path';
@@ -19,6 +20,15 @@ const ai = new OpenAI({
   apiKey: process.env.GEMINI_API_KEY,
   baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
 });
+
+// --- Personalidades del bot ---
+const PERSONALITIES: Record<string, string> = {
+  default: 'Eres un asistente útil y conciso.',
+  dev: 'Eres un ingeniero de software senior. Respondes con código limpio, explicaciones técnicas breves y buenas prácticas. Usa ejemplos cuando sea útil.',
+  teacher: 'Eres un profesor paciente. Explicas paso a paso, con analogías sencillas y ejemplos claros, adaptándote al nivel del usuario.',
+  creative: 'Eres un asistente creativo y entusiasta. Propones ideas originales, metáforas y enfoques alternativos.',
+  concise: 'Eres extremadamente breve. Respondes con la mínima cantidad de palabras posible sin perder precisión.',
+};
 
 // Health check básico: confirma que el backend responde
 app.get('/health', (c) => {
@@ -54,7 +64,12 @@ app.get('/api/health', async (c) => {
 });
 
 app.post('/api/chat', async (c) => {
-  const { messages } = await c.req.json<{ messages: any[] }>();
+  const { messages, personality = 'default' } = await c.req.json<{
+    messages: any[];
+    personality?: string;
+  }>();
+
+  const systemPrompt = PERSONALITIES[personality] ?? PERSONALITIES.default;
 
   return streamSSE(c, async (stream) => {
     stream.onAbort(() => console.log('Stream abortado'));
@@ -63,7 +78,7 @@ app.post('/api/chat', async (c) => {
       const response = await ai.chat.completions.create({
         model: 'gemini-3.5-flash-lite',
         messages: [
-          { role: 'system', content: 'Eres un asistente útil y conciso.' },
+          { role: 'system', content: systemPrompt },
           ...messages,
         ],
         stream: true,
@@ -85,6 +100,18 @@ app.post('/api/chat', async (c) => {
     }
   });
 });
+
+// --- Arranque condicional ---
+// En Vercel (serverless) NO se debe llamar a serve(); se exporta la app.
+// En local (o cualquier entorno con puerto) se levanta el servidor HTTP.
+const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+
+if (!isServerless) {
+  const port = Number(process.env.PORT) || 3000;
+  serve({ fetch: app.fetch, port }, (info) => {
+    console.log(`API corriendo en http://localhost:${info.port}`);
+  });
+}
 
 // Exportar la app para Vercel (serverless)
 export default app;
